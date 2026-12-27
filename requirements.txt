@@ -1,0 +1,8 @@
+numpy
+scipy
+pillow
+contourpy
+shapely>=2
+trimesh
+manifold3d
+mapbox-earcut
