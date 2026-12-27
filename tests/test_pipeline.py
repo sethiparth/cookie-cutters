@@ -49,3 +49,20 @@ def test_blank_image_is_reported_not_crashing(tmp_path):
     src.mkdir()
     Image.new("RGB", (100, 100), "white").save(src / "blank.png")
     assert main(["-i", str(src), "-o", str(tmp_path / "o")]) == 1
+
+
+def test_fit_check_passes_by_default_and_detects_collisions(tmp_path):
+    from dataclasses import replace
+
+    from cookie_cutters.fit import check_fit
+
+    img = make_drawing(tmp_path / "face.png")
+    build(img, tmp_path / "good")
+    good, _, _ = check_fit(tmp_path / "good" / "cutter.stl", tmp_path / "good" / "stamp.stl")
+    assert good.ok and good.collisions == 0 and good.worst_gap == pytest.approx(DEFAULT.clearance, abs=0.05)
+
+    # negative control: a stamp bigger than the opening MUST be flagged
+    bad_p = replace(DEFAULT, clearance=-0.3)
+    build(img, tmp_path / "bad", bad_p)
+    bad, _, _ = check_fit(tmp_path / "bad" / "cutter.stl", tmp_path / "bad" / "stamp.stl", bad_p)
+    assert not bad.ok and bad.collisions > 0

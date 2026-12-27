@@ -29,5 +29,8 @@ cookie-cutter = "cookie_cutters.cli:main"
 [tool.setuptools]
 packages = ["cookie_cutters"]
 
+[tool.setuptools.package-data]
+cookie_cutters = ["assets/*.js"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

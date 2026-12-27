@@ -9,8 +9,10 @@ from pathlib import Path
 
 from . import __version__
 from .core import DEFAULT, IMAGE_EXTS, Params, build
+from .fit import check_fit
 from .realsize import write_real_size_page
 from .sheet import write_sheet
+from .viewer import write_fit_html
 
 
 def natural_key(path: Path) -> list:
@@ -42,6 +44,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     ap.add_argument("--clearance", type=float, default=d.clearance,
                     help=f"gap between stamp and cutter wall, mm. Raise if your stamp fits too tight (default {d.clearance})")
     ap.add_argument("--ridge-height", type=float, default=d.ridge_h, help=f"imprint depth, mm (default {d.ridge_h})")
+    ap.add_argument("--dough", type=float, default=5.0, help="dough thickness used for the fit animation, mm (default 5)")
+    ap.add_argument("--no-fit", action="store_true", help="skip the stamp-into-cutter collision test and fit.html")
     ap.add_argument("--no-reports", action="store_true", help="skip true_scale_sheet.png and real_size.html")
     ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return ap.parse_args(argv)
@@ -64,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
                              clearance=args.clearance, ridge_h=args.ridge_height)
     args.output.mkdir(parents=True, exist_ok=True)
 
-    items, failed, seen = [], [], set()
+    items, failed, seen, fit_bad = [], [], set(), 0
     for img in images:
         name = slug(img.stem)
         while name in seen:
@@ -78,12 +82,22 @@ def main(argv: list[str] | None = None) -> int:
             print(f"FAILED  {img.name}: {exc}", file=sys.stderr)
             continue
         ok = all(stats["watertight"])
+        fit_msg = ""
+        if not args.no_fit:
+            res, cutter_use, stamp_use = check_fit(args.output / name / "cutter.stl", args.output / name / "stamp.stl",
+                                                   params, dough=args.dough)
+            write_fit_html(args.output / name / "fit.html", name, res, cutter_use, stamp_use)
+            fit_msg = f" | fit: {res.summary}"
+            ok = ok and res.ok
+            fit_bad += not res.ok
         print(f"{'ok    ' if ok else 'WARN  '} {name}: cookie {stats['cookie_mm'][0]} x {stats['cookie_mm'][1]} mm"
-              f"{'' if ok else '  (mesh not watertight - check in slicer)'}")
+              f"{'' if all(stats['watertight']) else '  (mesh not watertight - check in slicer)'}{fit_msg}")
 
     if items and not args.no_reports:
         write_sheet(args.output / "true_scale_sheet.png", items)
         write_real_size_page(args.output / "real_size.html", items)
 
     print(f"\n{len(items)}/{len(images)} done -> {args.output.resolve()}")
-    return 1 if failed else 0
+    if fit_bad:
+        print(f"WARNING: {fit_bad} stamp(s) do not slide freely into their cutter; see fit.html and raise --clearance")
+    return 1 if failed or fit_bad else 0
